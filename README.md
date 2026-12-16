@@ -327,3 +327,7 @@ pip install httpx && python -m unittest discover tests            # includes web
 - **AI-assisted code.** Much of this project was written with the help of AI coding tools (Anthropic's Claude) and then reviewed and tested by me. It can still contain bugs or security problems that a careful human author would have caught, so read the code before you trust it with anything important.
 - **Security.** Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 - **Third-party software.** Open-source components this project uses, and their licenses, are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
