@@ -14,7 +14,7 @@ Report it privately through GitHub instead: open the [Security tab](https://gith
 - steps to reproduce, or a proof of concept
 - the version you tested, and how you run it (Docker Compose, Portainer, etc.)
 
-Jukebox is a one-person hobby project, so there's no bug bounty and no guaranteed response time, but I'll look at every report and reply as soon as I can. Once a fix is released I'm happy to credit you in the changelog if you'd like.
+Jukebox is maintained by one person as a hobby project. There is no bug bounty and no guaranteed response time, but every report is read and answered as soon as possible. Reporters can be credited in the changelog on request.
 
 ## Running it safely
 

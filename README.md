@@ -320,10 +320,20 @@ pip install httpx && python -m unittest discover tests            # includes web
 
 ## Disclaimer
 
-- **No warranty.** This is a personal hobby project, provided **as is**, without warranty of any kind. You use it at your own risk. I'm not liable for lost data, broken setups, account problems or any other damage that comes from using it (see the license for the full terms). Keep backups.
-- **Unofficial.** Jukebox is an independent project. It is not affiliated with, endorsed by or sponsored by Plex, Spotify, Apple, Deezer, deemix or Lidarr. Those names and any related logos and trademarks belong to their owners and are used here only to describe what the app works with.
-- **Third-party services.** You are responsible for following the terms of service of anything you connect it to, and the laws where you live. Outside services can change or shut off their APIs at any time, which can break features without notice.
-- **Downloads and copyright.** Jukebox doesn't host or supply any music. The optional download feature only passes requests to deemix or Lidarr, which you set up yourself. Only download music you own or are legally allowed to download where you live. Tools like deemix may break Deezer's terms of service and can get your Deezer account suspended. How you use these features is your responsibility.
-- **AI-assisted code.** Much of this project was written with the help of AI coding tools (Anthropic's Claude) and then reviewed and tested by me. It can still contain bugs or security problems that a careful human author would have caught, so read the code before you trust it with anything important.
-- **Security.** Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
-- **Third-party software.** Open-source components this project uses, and their licenses, are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This software is provided "as is", without warranty of any kind, as set out in the [license](LICENSE). Use it at your own risk and keep backups of your data.
+
+Jukebox is an independent project. It is not affiliated with, endorsed by or sponsored by Plex, Spotify, Apple, Deezer, deemix or Lidarr. All product names and trademarks are the property of their respective owners and are used only to identify the services Jukebox works with.
+
+You are responsible for complying with the terms of service of any service you connect, and with the laws that apply to you. Third-party APIs can change or stop working without notice.
+
+Jukebox doesn't host or supply any music. The optional download feature only passes requests to deemix or Lidarr, which you set up yourself. Only download music you own or are legally allowed to download where you live. Tools like deemix may break Deezer's terms of service and can get your Deezer account suspended. How you use these features is your responsibility.
+
+Parts of this project were written with the help of AI coding tools and reviewed by the maintainer.
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE). Third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
