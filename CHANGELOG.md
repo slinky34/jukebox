@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 - 2026-12-23
+
+For The Record Room, a music app for Plex on phones, TVs and computers:
+
+- **Apps can sign in.** The app shows or approves a Plex code. Jukebox keeps neither your Plex
+  password nor your Plex sign-in, only a hash of the key it gives the app.
+- **Requests.** Ask for a song or an album that isn't in Plex. The owner's go straight to deemix
+  or Lidarr; everyone else's wait for the owner to approve them. With neither set up, approving
+  one means you'll get it yourself. A request is marked as arrived once the music is in Plex.
+- **Last.fm.** Plays from the app go to each person's own Last.fm account. Set
+  `LASTFM_API_KEY` and `LASTFM_API_SECRET`.
+- **Followed playlists.** An imported playlist can keep up with the original: it's read again
+  every 6 hours (`FOLLOW_HOURS`). What people change in Jukebox stays.
+- Reading Spotify playlists with an app key works again after Spotify renamed an address.
+
 ## 0.3.3 - 2026-11-25
 
 - **Find in Plex** on each waiting song: shows the closest tracks in your Plex with how well

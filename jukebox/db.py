@@ -64,6 +64,55 @@ CREATE TABLE IF NOT EXISTS wanted(
   added_at    REAL NOT NULL,
   checked_at  REAL
 );
+-- Apps that are signed in. Only a hash of each one's key is kept.
+CREATE TABLE IF NOT EXISTS app_tokens(
+  hash       TEXT PRIMARY KEY,
+  member_id  TEXT NOT NULL,
+  device     TEXT NOT NULL DEFAULT '',
+  created_at REAL NOT NULL,
+  used_at    REAL NOT NULL
+);
+-- Songs and albums people asked for that aren't in Plex.
+CREATE TABLE IF NOT EXISTS asks(
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT NOT NULL,             -- song | album
+  title      TEXT NOT NULL,
+  artist     TEXT NOT NULL DEFAULT '',
+  album      TEXT NOT NULL DEFAULT '',
+  duration   INTEGER NOT NULL DEFAULT 0,
+  link       TEXT,
+  cover      TEXT,
+  member_id  TEXT NOT NULL,
+  member     TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'pending',  -- pending | approved | sent | failed | declined | arrived
+  note       TEXT,
+  decided_by TEXT,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lastfm(
+  member_id TEXT PRIMARY KEY,
+  key       TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  error     TEXT
+);
+-- Plays Last.fm doesn't have yet.
+CREATE TABLE IF NOT EXISTS plays(
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  member_id TEXT NOT NULL,
+  title     TEXT NOT NULL,
+  artist    TEXT NOT NULL,
+  album     TEXT NOT NULL DEFAULT '',
+  played_at REAL NOT NULL,
+  UNIQUE(member_id, played_at, title)
+);
+-- Playlists that keep up with one somewhere else.
+CREATE TABLE IF NOT EXISTS follows(
+  playlist_id INTEGER PRIMARY KEY REFERENCES playlists(id) ON DELETE CASCADE,
+  url         TEXT NOT NULL,
+  seen        TEXT NOT NULL,   -- the original's songs when last read, each with its Plex track
+  checked_at  REAL NOT NULL,
+  error       TEXT
+);
 -- Plex copies that must be deleted (their shared playlist was deleted).
 CREATE TABLE IF NOT EXISTS mirror_deletes(
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -116,7 +165,8 @@ class DB:
                       COUNT(i.track_key) AS count, COALESCE(SUM(i.duration), 0) AS duration,
                       (SELECT track_key FROM items WHERE playlist_id = p.id ORDER BY pos LIMIT 1) AS first_key,
                       (SELECT COUNT(*) FROM playlist_members WHERE playlist_id = p.id) AS people,
-                      (SELECT COUNT(*) FROM wanted WHERE playlist_id = p.id) AS waiting
+                      (SELECT COUNT(*) FROM wanted WHERE playlist_id = p.id) AS waiting,
+                      EXISTS(SELECT 1 FROM follows WHERE playlist_id = p.id) AS followed
                FROM playlists p LEFT JOIN items i ON i.playlist_id = p.id
                {where}
                GROUP BY p.id ORDER BY p.name COLLATE NOCASE""",
@@ -261,6 +311,105 @@ class DB:
     def delete_wanted(self, wid: int) -> bool:
         with self.tx() as c:
             return c.execute("DELETE FROM wanted WHERE id=?", (wid,)).rowcount > 0
+
+    # ---- signed-in apps --------------------------------------------------------
+
+    def _run(self, sql, args=()):
+        with self.tx() as c:
+            return c.execute(sql, args)
+
+    def add_app(self, hash_: str, member_id: str, device: str):
+        now = time.time()
+        self._run("INSERT INTO app_tokens VALUES (?,?,?,?,?)", (hash_, member_id, device[:100], now, now))
+
+    def app_member(self, hash_: str):
+        r = self._one("SELECT member_id, used_at FROM app_tokens WHERE hash=?", (hash_,))
+        if r and r["used_at"] < time.time() - 3600:
+            self._run("UPDATE app_tokens SET used_at=? WHERE hash=?", (time.time(), hash_))
+        return r["member_id"] if r else None
+
+    def delete_app(self, hash_: str):
+        self._run("DELETE FROM app_tokens WHERE hash=?", (hash_,))
+
+    # ---- requests --------------------------------------------------------------
+
+    def asks(self, member_id=None):
+        where, args = ("WHERE member_id=?", (member_id,)) if member_id is not None else ("", ())
+        return self._all(f"SELECT * FROM asks {where} ORDER BY id DESC", args)
+
+    def get_ask(self, aid: int):
+        return self._one("SELECT * FROM asks WHERE id=?", (aid,))
+
+    def add_ask(self, member, kind: str, s: dict) -> int:
+        return self._run(
+            """INSERT INTO asks(kind, title, artist, album, duration, link, cover, member_id, member, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (kind, s["title"], s["artist"], s["album"], s["duration"], s["link"], s["cover"], member.id, member.title,
+             time.time())).lastrowid
+
+    def set_ask(self, aid: int, **fields):
+        cols = [k for k in fields if k in {"status", "note", "decided_by"}]
+        self._run(f"UPDATE asks SET {', '.join(k + '=?' for k in cols)} WHERE id=?", [fields[k] for k in cols] + [aid])
+
+    def delete_ask(self, aid: int):
+        self._run("DELETE FROM asks WHERE id=?", (aid,))
+
+    # ---- Last.fm ---------------------------------------------------------------
+
+    def lastfm(self, member_id: str):
+        return self._one("SELECT * FROM lastfm WHERE member_id=?", (member_id,))
+
+    def lastfm_accounts(self):
+        return self._all("SELECT * FROM lastfm WHERE error IS NULL")
+
+    def set_lastfm(self, member_id: str, key: str, name: str):
+        self._run("INSERT OR REPLACE INTO lastfm(member_id, key, name, error) VALUES (?,?,?,NULL)", (member_id, key, name))
+
+    def set_lastfm_error(self, member_id: str, error: str):
+        self._run("UPDATE lastfm SET error=? WHERE member_id=?", (error, member_id))
+
+    def delete_lastfm(self, member_id: str):
+        with self.tx() as c:
+            c.execute("DELETE FROM lastfm WHERE member_id=?", (member_id,))
+            c.execute("DELETE FROM plays WHERE member_id=?", (member_id,))
+
+    def add_plays(self, member_id: str, plays: list) -> int:
+        with self.tx() as c:
+            return sum(c.execute(
+                "INSERT OR IGNORE INTO plays(member_id, title, artist, album, played_at) VALUES (?,?,?,?,?)",
+                (member_id, p["title"], p["artist"], p.get("album") or "", int(p["played_at"]))).rowcount for p in plays)
+
+    def plays(self, member_id: str, limit: int):
+        return self._all("SELECT * FROM plays WHERE member_id=? ORDER BY played_at LIMIT ?", (member_id, limit))
+
+    def count_plays(self, member_id: str) -> int:
+        return self._one("SELECT COUNT(*) AS n FROM plays WHERE member_id=?", (member_id,))["n"]
+
+    def delete_plays(self, ids: list):
+        with self.tx() as c:
+            c.executemany("DELETE FROM plays WHERE id=?", [(i,) for i in ids])
+
+    def drop_plays_before(self, at: float):
+        self._run("DELETE FROM plays WHERE played_at<?", (at,))
+
+    # ---- followed playlists ------------------------------------------------------
+
+    def follow(self, pid: int):
+        return self._one("SELECT * FROM follows WHERE playlist_id=?", (pid,))
+
+    def follows_due(self, before: float):
+        return self._all("SELECT * FROM follows WHERE checked_at<? ORDER BY checked_at", (before,))
+
+    def set_follow(self, pid: int, url: str, seen: str):
+        self._run("INSERT OR REPLACE INTO follows(playlist_id, url, seen, checked_at, error) VALUES (?,?,?,?,NULL)",
+                  (pid, url, seen, time.time()))
+
+    def set_follow_checked(self, pid: int, seen=None, error=None):
+        self._run("UPDATE follows SET seen=COALESCE(?, seen), checked_at=?, error=? WHERE playlist_id=?",
+                  (seen, time.time(), error, pid))
+
+    def delete_follow(self, pid: int):
+        self._run("DELETE FROM follows WHERE playlist_id=?", (pid,))
 
     def remove_tracks(self, pid: int, keys: list) -> int:
         with self.tx() as c:

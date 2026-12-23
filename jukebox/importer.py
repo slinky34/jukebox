@@ -25,6 +25,7 @@ class Importer:
         self.db, self.backend, self.cfg, self.notify, self.kick = db, backend, cfg, notify, kick
         self.downloader = from_config(cfg)
         self.jobs = {}
+        self.also = []  # other things to look for in Plex at the same time
         self._lock = threading.Lock()
         self._wake, self._stop = threading.Event(), threading.Event()
         self.every = max(1, int(cfg.get("wanted_check_minutes", 10))) * 60
@@ -51,6 +52,11 @@ class Importer:
                 self.check_wanted()
             except Exception:
                 log.exception("Checking waiting songs failed")
+            for check in self.also:
+                try:
+                    check()
+                except Exception:
+                    log.exception("Checking requests failed")
 
     def match(self, song, member=None):
         """The Plex track for an outside song, or None."""
@@ -161,7 +167,7 @@ class Importer:
                 raise ValueError("You already have an import running")
             jid = secrets.token_urlsafe(12)
             self.jobs[jid] = {"member": member.id, "state": "running", "started": now, "done": 0,
-                              "total": 0, "error": None, "result": None, "kind": kind}
+                              "total": 0, "error": None, "result": None, "kind": kind, "url": url}
         threading.Thread(target=self._run, args=(jid, member, url), daemon=True).start()
         return jid
 

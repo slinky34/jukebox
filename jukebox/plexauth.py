@@ -19,8 +19,9 @@ def _headers(client_id, token=None):
     return h
 
 
-def create_pin(client_id):
-    r = requests.post("https://plex.tv/api/v2/pins", params={"strong": "true"},
+def create_pin(client_id, strong=True):
+    """A strong code goes in a sign-in address. The other kind is four characters, for plex.tv/link."""
+    r = requests.post("https://plex.tv/api/v2/pins", params={"strong": "true"} if strong else {},
                       headers=_headers(client_id), timeout=15)
     r.raise_for_status()
     d = r.json()

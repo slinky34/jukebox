@@ -252,6 +252,24 @@ songs are added to the playlist by themselves.
   to scan it (turn on **Settings > Library > Scan my library automatically**).
 - These keys stay on the server. They never reach the web page.
 
+## The Record Room app
+
+The Record Room plays your Plex music on phones, TVs and computers. In its settings, open
+**Jukebox** and type this Jukebox's address. It signs you in with the Plex account the app
+already uses. Then you can:
+
+- **Ask for music** that isn't in Plex. The owner's requests go straight to deemix or Lidarr.
+  Everyone else's wait until the owner approves them in the app. People see only their own.
+- **Follow a playlist** on Spotify, Apple Music or Deezer. It's read again every 6 hours: new
+  songs are added, and songs taken out of the original are taken out here. Songs you add or
+  remove yourself stay that way.
+- **Send plays to Last.fm.** The owner first makes a free API account at
+  <https://www.last.fm/api/account/create> and sets `LASTFM_API_KEY` and `LASTFM_API_SECRET`.
+  Then each person connects their own account. If Plex already sends your plays to Last.fm,
+  turn that off, or they count twice.
+
+Away from home the app only connects over https: see [Using it away from home](#using-it-away-from-home).
+
 ## Who sees what
 
 **Each playlist has its own list of people.** A new playlist starts with just you, and the
