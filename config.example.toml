@@ -28,3 +28,11 @@ pull_from_plex = true
 # Leave empty to let everyone you share the server with join in, or list usernames/emails.
 # The server owner is always included.
 allowed_users = []
+
+# Last.fm, for plays from The Record Room app. A free API account:
+# https://www.last.fm/api/account/create
+lastfm_api_key = ""
+lastfm_api_secret = ""
+
+# How often (hours) followed playlists are read again.
+follow_hours = 6

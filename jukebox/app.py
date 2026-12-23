@@ -21,7 +21,11 @@ from . import __version__, plexauth
 from .backend import redact
 from .downloaders import DownloadError
 from .external import ImportError_, deezer_search
+from .appapi import add_app_routes, app_key, hashed
+from .asks import Asks
+from .follow import Follower
 from .importer import Importer
+from .lastfm import Lastfm
 
 log = logging.getLogger("jukebox.app")
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -87,6 +91,7 @@ class UrlIn(BaseModel):
 class CreateImportIn(BaseModel):
     name: str = ""
     keep_missing: bool = True
+    follow: bool = False
 
 
 class SongIn(BaseModel):
@@ -110,14 +115,19 @@ class ImportIn(BaseModel):
 def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
     if importer is None:
         importer = Importer(db, backend, cfg, notify=hub.notify, kick=sync.kick)
+    asks, lastfm = Asks(db, backend, importer), Lastfm(db, cfg)
+    follower = Follower(db, importer, cfg, notify=hub.notify, kick=sync.kick)
+    importer.also.append(asks.check)
 
     @asynccontextmanager
     async def lifespan(app):
         hub.loop = asyncio.get_running_loop()
         sync.start()
-        importer.start()
+        for part in (importer, lastfm, follower):
+            part.start()
         yield
-        importer.stop()
+        for part in (follower, lastfm, importer):
+            part.stop()
         sync.stop()
 
     app = FastAPI(title="Jukebox", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -158,6 +168,10 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
 
     def user(request: Request):
         u = request.session.get("user")
+        key = app_key(request)
+        if key:  # The Record Room, rather than a browser
+            m = member_map().get(db.app_member(hashed(key)))
+            u = {"id": m.id, "title": m.title} if m else None
         if not u or u["id"] not in member_map():  # also drops people you stop sharing with
             raise HTTPException(401, "Sign in first")
         return u
@@ -364,9 +378,13 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
     @app.post("/api/import/{jid}/create")
     def create_from_import(jid: str, body: CreateImportIn, u=Depends(user)):
         try:
-            pid, added, waiting = importer.create_from_job(jid, member_map()[u["id"]], body.name, body.keep_missing)
+            m = member_map()[u["id"]]
+            job = importer.job(jid, m)
+            pid, added, waiting = importer.create_from_job(jid, m, body.name, body.keep_missing or body.follow)
         except LookupError as e:
             raise HTTPException(404, str(e))
+        if body.follow:
+            follower.begin(pid, job["url"], job["result"]["items"])
         changed(pid, u["title"], "imported a playlist")
         return {"id": pid, "added": added, "waiting": waiting}
 
@@ -488,6 +506,8 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
         p = get_or_404(pid, u)
         p["waiting"] = [{k: w[k] for k in ("id", "title", "artist", "album", "status", "note", "added_by")}
                         for w in db.wanted_for(pid)]
+        f = db.follow(pid)
+        p["follow"] = {k: f[k] for k in ("url", "checked_at", "error")} if f else None
         keys = [it["key"] for it in p["items"]]
         mirrors = {m["member_id"]: m for m in db.mirrors_for(pid)}
         shared_with = db.member_ids(pid)
@@ -601,6 +621,8 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
     def status(u=Depends(user)):
         return {"last_sync": sync.last_run, "error": redact(sync.last_error) if sync.last_error else None, "poll_seconds": sync.poll,
                 "pull_from_plex": sync.pull_enabled}
+
+    add_app_routes(app, cfg, backend, db, user, member_map, get_or_404, changed, asks, lastfm, follower)
 
     @app.websocket("/ws")
     async def ws(socket: WebSocket):

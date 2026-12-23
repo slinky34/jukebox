@@ -104,12 +104,12 @@ def _spotify_api(pid, token):
     h = {"Authorization": f"Bearer {token}"}
     meta = _get(f"https://api.spotify.com/v1/playlists/{pid}?fields=name", headers=h).json()
     tracks = []
-    url = (f"https://api.spotify.com/v1/playlists/{pid}/tracks?limit=100&additional_types=track"
-           f"&fields=next,items(track(name,duration_ms,type,artists(name),album(name),external_urls))")
+    url = (f"https://api.spotify.com/v1/playlists/{pid}/items?limit=50&additional_types=track"
+           f"&fields=next,items(item(name,duration_ms,type,artists(name),album(name)),track(name,duration_ms,type,artists(name),album(name)))")
     while url and len(tracks) < 5000:
         d = _get(url, headers=h).json()
         for it in d.get("items", []):
-            t = it.get("track") or {}
+            t = it.get("item") or it.get("track") or {}  # Spotify renamed it in 2026
             if t.get("type") != "track" or not t.get("name"):
                 continue
             tracks.append({"title": t["name"], "artist": ", ".join(a["name"] for a in t.get("artists", [])),
@@ -171,7 +171,7 @@ def _apple(storefront, pid):
 def _deezer_track(t):
     return {"title": t.get("title", ""), "artist": (t.get("artist") or {}).get("name", ""),
             "album": (t.get("album") or {}).get("title", ""), "duration": (t.get("duration") or 0) * 1000,
-            "link": t.get("link")}
+            "link": t.get("link"), "cover": (t.get("album") or {}).get("cover_medium")}
 
 
 def _deezer_playlist(pid):
@@ -191,6 +191,12 @@ def deezer_search(q: str, limit: int = 15) -> list:
     """Songs from Deezer's catalogue (for finding things that aren't in Plex yet)."""
     d = _get("https://api.deezer.com/search", params={"q": q[:200], "limit": limit}).json()
     return [_deezer_track(t) for t in d.get("data", []) if t.get("type", "track") == "track"]
+
+
+def deezer_albums(q: str, limit: int = 10) -> list:
+    d = _get("https://api.deezer.com/search/album", params={"q": q[:200], "limit": limit}).json()
+    return [{"title": a.get("title", ""), "artist": (a.get("artist") or {}).get("name", ""), "album": a.get("title", ""),
+             "duration": 0, "link": a.get("link"), "cover": a.get("cover_medium")} for a in d.get("data", [])]
 
 
 def deezer_lookup(title: str, artist: str):

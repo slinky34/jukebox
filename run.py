@@ -52,6 +52,11 @@ DEFAULTS = {
     "lidarr_metadata_profile": "",
     "downloads": "owner",
     "wanted_check_minutes": 10,
+    # Sending plays from The Record Room to people's own Last.fm accounts (a free API key).
+    "lastfm_api_key": "",
+    "lastfm_api_secret": "",
+    # How often followed playlists are read again.
+    "follow_hours": 6,
 }
 
 
@@ -76,6 +81,9 @@ ENV = {
     "LIDARR_METADATA_PROFILE": ("lidarr_metadata_profile", str),
     "DOWNLOADS": ("downloads", str),
     "WANTED_CHECK_MINUTES": ("wanted_check_minutes", int),
+    "LASTFM_API_KEY": ("lastfm_api_key", str),
+    "LASTFM_API_SECRET": ("lastfm_api_secret", str),
+    "FOLLOW_HOURS": ("follow_hours", int),
 }
 
 
