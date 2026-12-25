@@ -173,6 +173,50 @@ class DownloaderTest(unittest.TestCase):
         self.assertEqual(calls[1][1]["url"], self.deezer["link"])
         self.assertEqual(res["link"], self.deezer["link"])
 
+    def deemix(self, queue, arl_ok=True):
+        """A Deemix whose server skips links it already lists, as the real one does."""
+        d, calls = downloaders.Deemix("http://deemix:6595", "a1"), []
+
+        def post(_self, url, json=None, params=None, **kw):
+            path = url.rsplit("/", 1)[1]
+            calls.append(path)
+            if path == "loginArl":
+                return FakeResponse({"status": 1 if arl_ok else 0})
+            if path == "removeFromQueue":
+                queue.pop(params["uuid"])
+                return FakeResponse({"result": True})
+            if "track_4078104881_3" in queue:
+                return FakeResponse({"result": True, "data": {"obj": []}})
+            queue["track_4078104881_3"] = {"status": "inQueue"}
+            return FakeResponse({"result": True, "data": {"obj": [{}]}})
+        for name, fn in (("post", post), ("get", lambda _self, url, **kw: FakeResponse({"queue": queue}))):
+            p = mock.patch.object(downloaders.requests.Session, name, fn)
+            p.start()
+            self.addCleanup(p.stop)
+        return d, calls
+
+    def test_deemix_tries_a_failed_download_again(self):
+        queue = {"track_4078104881_3": {"status": "failed"}, "track_40_3": {"status": "failed"}}
+        d, calls = self.deemix(queue)
+        self.assertEqual(d.request(dict(self.deezer))["note"], "Sent to deemix again")
+        self.assertEqual(calls, ["loginArl", "addToQueue", "removeFromQueue", "addToQueue"])
+        self.assertEqual(queue["track_4078104881_3"]["status"], "inQueue")
+        self.assertIn("track_40_3", queue)
+
+    def test_deemix_leaves_a_running_download_alone(self):
+        d, calls = self.deemix({"track_4078104881_3": {"status": "downloading"}})
+        self.assertIn("still working", d.request(dict(self.deezer))["note"])
+        self.assertNotIn("removeFromQueue", calls)
+
+    def test_deemix_signs_in_again_when_fresh(self):
+        d, calls = self.deemix({}, arl_ok=False)
+        d._logged_in, old = True, d.s
+        d.fresh()
+        self.assertIsNot(d.s, old)
+        with self.assertRaises(downloaders.LoginError):
+            d.request(dict(self.deezer))
+        self.assertEqual(calls, ["loginArl"])
+
     def test_lidarr_adds_the_album_with_its_artist_unmonitored(self):
         lid = downloaders.Lidarr("http://lidarr:8686", "key")
         sent = []

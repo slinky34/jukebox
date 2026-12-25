@@ -161,7 +161,8 @@ function renderWaiting(pl) {
   if (!w.length) return;
   $("waiting-title").textContent = `Waiting for ${plural(w.length, "song")}`;
   const dl = state.me.can_download;
-  $("download-all").hidden = !dl || !w.some((x) => x.status !== "requested");
+  $("download-all").hidden = !dl || !w.some((x) => x.status === "missing");
+  $("retry-all").hidden = !dl || !w.some((x) => x.status !== "missing");
   $("download-all").textContent = `Download all with ${state.me.downloader || ""}`;
   $("waiting-list").innerHTML = w.map((x) => `
     <li class="wait ${x.status}">
@@ -170,7 +171,7 @@ function renderWaiting(pl) {
       <span class="wstate" title="${esc(x.note || "")}">${WAIT_STATE[x.status] || esc(x.status)}${x.note && x.status === "failed" ? ": " + esc(x.note) : ""}</span>
       <span class="cat-acts">
         <button class="btn ghost" data-find="${x.id}" title="Pick the right track from your Plex yourself">Find in Plex</button>
-        ${dl && x.status !== "requested" ? `<button class="btn" data-dl="${x.id}">${x.status === "failed" ? "Retry" : "Download"}</button>` : ""}
+        ${dl ? `<button class="btn" data-dl="${x.id}"${x.status === "missing" ? "" : ` title="Ask ${esc(state.me.downloader)} for it again"`}>${x.status === "missing" ? "Download" : "Try again"}</button>` : ""}
         <button class="btn ghost icon x" data-forget="${x.id}" title="Stop waiting for it" aria-label="Stop waiting for ${esc(x.title)}">×</button>
       </span>
     </li>`).join("");
@@ -251,6 +252,15 @@ $("download-all").onclick = async () => {
     toast(`Sent ${plural(r.sent, "song")} to ${esc(state.me.downloader)}${r.failed ? `; ${r.failed} couldn't be found` : ""}.`);
   } catch (_) {}
   $("download-all").disabled = false;
+  loadPlaylist();
+};
+$("retry-all").onclick = async () => {
+  $("retry-all").disabled = true;
+  try {
+    const r = await api(`/api/playlists/${state.pl.id}/waiting/retry-all`, { method: "POST" });
+    toast(`Asked ${esc(state.me.downloader)} again for ${plural(r.sent, "song")}${r.failed ? `; ${r.failed} failed` : ""}.`);
+  } catch (_) {}
+  $("retry-all").disabled = false;
   loadPlaylist();
 };
 $("check-waiting").onclick = async () => {

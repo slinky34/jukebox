@@ -85,6 +85,8 @@ class Asks:
         """A failure is kept on the request, so that the owner can try again."""
         song = dict(a, album=a["title"] if a["kind"] == "album" else a["album"])
         try:
+            if a["status"] == "failed":
+                self.importer.downloader.fresh()
             res = self.importer.downloader.request(song)
             self.db.set_ask(a["id"], status="sent", note=tidy(res["note"]), decided_by=who)
         except DownloadError as e:

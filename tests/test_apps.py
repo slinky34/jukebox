@@ -10,18 +10,24 @@ from jukebox import external, lastfm, plexauth
 from jukebox.app import Hub, create_app
 from jukebox.backend import DemoBackend
 from jukebox.db import DB
-from jukebox.downloaders import DownloadError
+from jukebox.downloaders import Downloader, DownloadError, LoginError
 from jukebox.importer import Importer
 from jukebox.sync import SyncEngine
 
 
-class FakeDownloader:
+class FakeDownloader(Downloader):
     name = "fake"
 
     def __init__(self):
-        self.asked, self.fail = [], False
+        self.asked, self.fail, self.refused, self.fresh_calls = [], False, False, 0
+
+    def fresh(self):
+        self.fresh_calls += 1
 
     def request(self, song):
+        if self.refused:
+            self.asked.append(song)
+            raise LoginError("ARL expired")
         if self.fail:
             raise DownloadError("Lidarr is off")
         self.asked.append(song)
@@ -208,3 +214,32 @@ class AppsTest(unittest.TestCase):
             tracks = external._spotify_api("abc", "t")["tracks"]
         self.assertEqual([t["title"] for t in tracks], ["New", "Old"])
         self.assertIn("/playlists/abc/items?", got.call_args.args[0])
+
+    def test_try_again(self):
+        owner, sam = [TestClient(self.app, base_url="http://jukebox.lan:8765") for _ in range(2)]
+        self.backend.demo = True
+        owner.post("/auth/demo", json={"member": "1"})
+        sam.post("/auth/demo", json={"member": "2"})
+        self.backend.demo = False
+        pid = owner.post("/api/playlists", json={"name": "x"}).json()["id"]
+        self.db.add_wanted(pid, [{"title": t, "artist": "Nobody"} for t in ("Failed", "Stuck", "New")], "Owner")
+        rows = {w["title"]: w["id"] for w in self.db.wanted_for(pid)}
+        status = lambda: {w["title"]: w["status"] for w in self.db.wanted_for(pid)}
+        self.db.set_wanted(rows["Failed"], status="failed", note="x")
+        self.db.set_wanted(rows["Stuck"], status="requested")
+        base = f"/api/playlists/{pid}/waiting"
+        self.assertEqual(sam.post(f"{base}/retry-all").status_code, 404)
+        self.db.add_member(pid, "2", "Owner")
+        self.assertEqual(sam.post(f"{base}/retry-all").status_code, 403)
+        # An expired ARL stops at the first song and says so.
+        self.down.refused = True
+        r = owner.post(f"{base}/retry-all")
+        self.assertEqual((r.status_code, r.json()["detail"], len(self.down.asked)), (502, "ARL expired", 1))
+        self.down.refused, self.down.asked = False, []
+        self.assertEqual(owner.post(f"{base}/retry-all").json(), {"sent": 2, "failed": 0})
+        self.assertEqual({s["title"] for s in self.down.asked}, {"Failed", "Stuck"})
+        self.assertEqual(status(), {"Failed": "requested", "Stuck": "requested", "New": "missing"})
+        # One song: a stuck one can be asked for again, with a fresh sign-in.
+        before = self.down.fresh_calls
+        self.assertEqual(owner.post(f"{base}/{rows['Stuck']}/download").status_code, 200)
+        self.assertEqual(self.down.fresh_calls, before + 1)

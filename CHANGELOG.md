@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 - 2026-12-25
+
+- **Try again** on every song that failed to download, or that still says Downloading, plus
+  **Try all again** for the whole playlist. It works for downloads that failed inside deemix,
+  which used to ignore a second request for the same song.
+- Trying again signs in to deemix afresh, so an expired ARL is reported instead of the
+  song staying on Downloading. After changing `DEEMIX_ARL` and updating the
+  stack, use **Try all again**.
+- On phones, waiting songs show their full title and whether they're downloading or failed.
+
 ## 0.4.0 - 2026-12-23
 
 For The Record Room, a music app for Plex on phones, TVs and computers:

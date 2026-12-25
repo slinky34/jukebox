@@ -246,6 +246,9 @@ songs are added to the playlist by themselves.
   `LIDARR_API_KEY` (Lidarr > Settings > General). It uses Lidarr's first root folder and
   profiles unless you name others with `LIDARR_ROOT_FOLDER`, `LIDARR_QUALITY_PROFILE`,
   `LIDARR_METADATA_PROFILE`.
+- **If downloads stop working,** your `arl` has probably expired. Put a new one in
+  `DEEMIX_ARL` and update the stack (a plain restart keeps the old one), then use **Try all again** on
+  the playlist. **Try again** does it for one song.
 - **Who can download:** `DOWNLOADS=owner` (the default) lets only you; `everyone` lets
   anyone in a playlist; `off` hides it.
 - deemix or Lidarr must save into a folder that Plex has as a music library, and Plex needs
