@@ -10,6 +10,7 @@ check and adds the song to the playlist that asked for it.
 from __future__ import annotations
 
 import logging
+import re
 
 import requests
 
@@ -22,6 +23,20 @@ TIMEOUT = 30
 
 class DownloadError(Exception):
     pass
+
+
+class LoginError(DownloadError):
+    """The downloader's sign-in was refused, so every other song would fail as well."""
+
+
+class Downloader:
+    name = ""
+
+    def request(self, song) -> dict:
+        raise NotImplementedError
+
+    def fresh(self):
+        """Called before trying again: forget anything that may have gone stale."""
 
 
 def from_config(cfg):
@@ -44,12 +59,17 @@ def _need_deezer(song):
     return song
 
 
-class Deemix:
+class Deemix(Downloader):
     name = "deemix"
 
     def __init__(self, url, arl, bitrate=None):
         self.url, self.arl = url.rstrip("/"), arl
         self.bitrate = int(bitrate) if str(bitrate or "").isdigit() else None
+        self.fresh()
+
+    def fresh(self):
+        # deemix ignores a sign-in on a session that already has one, even if its ARL has
+        # expired since. A new session makes it check the ARL again.
         self.s = requests.Session()
         self._logged_in = False
 
@@ -58,31 +78,60 @@ class Deemix:
         r.raise_for_status()
         d = r.json() if r.content else {}
         if d.get("status") in (0, False) or d.get("error"):
-            raise DownloadError("deemix didn't accept the ARL (DEEMIX_ARL). It may have expired.")
+            raise LoginError("deemix didn't accept the ARL. It may have expired: "
+                             "update DEEMIX_ARL in Jukebox's stack, then try again")
         self._logged_in = True
+
+    def _add(self, link) -> bool:
+        """Queue a link. False if deemix said yes but queued nothing."""
+        body = {"url": link, "bitrate": self.bitrate}
+        r = self.s.post(f"{self.url}/api/addToQueue", json=body, timeout=TIMEOUT)
+        if r.status_code in (401, 403) or (r.ok and r.content and r.json().get("errid") == "NotLoggedIn"):
+            self._login()
+            r = self.s.post(f"{self.url}/api/addToQueue", json=body, timeout=TIMEOUT)
+        r.raise_for_status()
+        d = r.json() if r.content else {}
+        if d.get("result") is False:
+            raise DownloadError(f"deemix refused it: {d.get('errid') or d.get('data') or 'unknown error'}")
+        data = d.get("data")
+        return not (isinstance(data, dict) and data.get("obj") == [])
+
+    def _queued(self, link) -> dict:
+        """What deemix's queue already holds for a link: {its id there: status}."""
+        m = re.search(r"/(track|album)/(\d+)", link)
+        if not m:
+            return {}
+        r = self.s.get(f"{self.url}/api/getQueue", timeout=TIMEOUT)
+        r.raise_for_status()
+        queue = r.json().get("queue") or {}
+        return {k: v.get("status") for k, v in queue.items() if k.startswith(f"{m[1]}_{m[2]}_")}
 
     def request(self, song) -> dict:
         song = _need_deezer(song)
         if not song.get("link"):
             raise DownloadError("Couldn't find this song on Deezer")
+        note = "Sent to deemix"
         try:
             if not self._logged_in:
                 self._login()
-            body = {"url": song["link"], "bitrate": self.bitrate}
-            r = self.s.post(f"{self.url}/api/addToQueue", json=body, timeout=TIMEOUT)
-            if r.status_code in (401, 403) or (r.ok and r.content and r.json().get("errid") == "NotLoggedIn"):
-                self._login()
-                r = self.s.post(f"{self.url}/api/addToQueue", json=body, timeout=TIMEOUT)
-            r.raise_for_status()
-            d = r.json() if r.content else {}
+            if not self._add(song["link"]):
+                # deemix skips anything still in its list, finished and failed downloads too.
+                old = self._queued(song["link"])
+                if any(s in ("inQueue", "downloading") for s in old.values()):
+                    note = "deemix is still working on it"
+                else:
+                    for uuid in old:
+                        self.s.post(f"{self.url}/api/removeFromQueue", params={"uuid": uuid},
+                                    timeout=TIMEOUT).raise_for_status()
+                    if not old or not self._add(song["link"]):
+                        raise DownloadError("deemix couldn't add this. Its own page or log may say why")
+                    note = "Sent to deemix again"
         except requests.RequestException as e:
             raise DownloadError(f"Couldn't reach deemix: {e}")
-        if d.get("result") is False:
-            raise DownloadError(f"deemix refused it: {d.get('errid') or d.get('data') or 'unknown error'}")
-        return {"link": song["link"], "album": song.get("album", ""), "note": "Sent to deemix"}
+        return {"link": song["link"], "album": song.get("album", ""), "note": note}
 
 
-class Lidarr:
+class Lidarr(Downloader):
     name = "Lidarr"
 
     def __init__(self, url, api_key, root=None, quality=None, metadata=None):
@@ -158,7 +207,7 @@ def tidy(note) -> str:
     return str(note)[:300]
 
 
-class DemoDownloader:
+class DemoDownloader(Downloader):
     """For --demo: the song "arrives" in the fake library straight away."""
     name = "the demo downloader"
 

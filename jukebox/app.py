@@ -19,7 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__, plexauth
 from .backend import redact
-from .downloaders import DownloadError
+from .downloaders import DownloadError, LoginError
 from .external import ImportError_, deezer_search
 from .appapi import add_app_routes, app_key, hashed
 from .asks import Asks
@@ -409,6 +409,8 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
         m = member_map()[u["id"]]
         if not importer.can_download(m):
             raise HTTPException(403, "Downloads aren't turned on for you")
+        if (db.get_wanted(wid) or {"status": "missing"})["status"] != "missing":
+            importer.downloader.fresh()
         try:
             res = importer.request_download(wid, u["title"])
         except LookupError as e:
@@ -450,16 +452,30 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
 
     @app.post("/api/playlists/{pid}/waiting/download-all")
     def download_all(pid: int, u=Depends(user)):
+        return download_many(pid, u, ("missing", "failed"))
+
+    @app.post("/api/playlists/{pid}/waiting/retry-all")
+    def retry_all(pid: int, u=Depends(user)):
+        """Ask again for everything that failed, or was asked for and never arrived."""
+        return download_many(pid, u, ("failed", "requested"))
+
+    def download_many(pid, u, statuses):
         get_or_404(pid, u)
         if not importer.can_download(member_map()[u["id"]]):
             raise HTTPException(403, "Downloads aren't turned on for you")
+        importer.downloader.fresh()
         sent, failed = 0, 0
         for w in db.wanted_for(pid):
-            if w["status"] == "requested":
+            if w["status"] not in statuses:
                 continue
             try:
                 importer.request_download(w["id"], u["title"])
                 sent += 1
+            except LookupError:  # arrived, or was removed, in the meantime
+                continue
+            except LoginError as e:  # the rest would fail the same way
+                hub.notify({"type": "playlist", "id": pid})
+                raise HTTPException(502, str(e))
             except DownloadError:
                 failed += 1
         changed(pid, u["title"], f"asked for {sent} song{'s' * (sent != 1)} to be downloaded")
