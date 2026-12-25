@@ -56,6 +56,19 @@ class AppsTest(unittest.TestCase):
         mock.patch.object(lastfm, "PAUSE", 0).start()
         self.addCleanup(mock.patch.stopall)
 
+    def test_says_which_version(self):
+        """Two of the same name are told apart, and one that's there twice is shown once."""
+        def album(n, title, explicit, tracks=18):
+            return {"id": n, "title": title, "artist": {"name": "2 Chainz"}, "link": f"https://www.deezer.com/album/{n}", "nb_tracks": tracks, "explicit_lyrics": explicit}
+        found = Answer({"data": [album(1, "Playaz", True), album(2, "Playaz", False), album(3, "Playaz", True), album(4, "Alone", False), album(5, "Playaz", True, 20)]})
+        with mock.patch.object(external, "_get", return_value=found):
+            got = external.deezer_albums("playaz")
+        self.assertEqual([(a["link"][-1], a["version"], a["tracks"]) for a in got], [("1", "Explicit", 18), ("2", "Clean", 18), ("4", "", 18), ("5", "Explicit", 20)])
+        sam = self.sign_in("2")[0]
+        ids = [sam.post("/api/requests", json={"kind": "album", "title": "Playaz", "artist": "2 Chainz", "link": a["link"]}).json()["id"] for a in got[:2] + got[:1]]
+        self.assertNotEqual(ids[0], ids[1])
+        self.assertEqual(ids[0], ids[2])
+
     def sign_in(self, member):
         c = TestClient(self.app, base_url="http://jukebox.lan:8765")
         with mock.patch.object(plexauth, "create_pin", return_value={"id": 5, "code": "ABCD"}) as made:
