@@ -30,6 +30,9 @@
     </header>
 
     <aside class="sidebar">
+      <a id="open-requests" class="pl-item req-link" href="#requests">
+        <span class="t">Requests</span><span id="req-count" class="count" hidden></span>
+      </a>
       <div class="sidebar-head">
         <h2>Shared playlists</h2>
         <div class="head-acts">
@@ -91,6 +94,20 @@
           <button id="empty-import" class="btn">Import from Spotify, Apple Music or Deezer</button>
         </div>
       </div>
+
+      <section id="requests" class="requests" hidden>
+        <div class="waiting-head">
+          <div>
+            <h1 class="pl-name">Requests</h1>
+            <p id="req-hint" class="hint"></p>
+          </div>
+          <div class="waiting-acts">
+            <button id="req-retry-all" class="btn" title="Ask again for requests that failed or never arrived" hidden>Try all again</button>
+          </div>
+        </div>
+        <ol id="req-list" class="waiting-list"></ol>
+        <p id="req-none" class="muted no-tracks" hidden>Nothing has been asked for yet.</p>
+      </section>
 
       <section id="playlist" hidden>
         <div class="pl-head">

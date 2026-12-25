@@ -262,7 +262,9 @@ The Record Room plays your Plex music on phones, TVs and computers. In its setti
 already uses. Then you can:
 
 - **Ask for music** that isn't in Plex. The owner's requests go straight to deemix or Lidarr.
-  Everyone else's wait until the owner approves them in the app. People see only their own.
+  Everyone else's wait until the owner approves them, in the app or under **Requests** on the
+  web page. **Try again** there asks for one that failed or never arrived. People see only
+  their own.
 - **Follow a playlist** on Spotify, Apple Music or Deezer. It's read again every 6 hours: new
   songs are added, and songs taken out of the original are taken out here. Songs you add or
   remove yourself stay that way.

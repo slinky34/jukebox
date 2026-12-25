@@ -129,6 +129,31 @@ class AppsTest(unittest.TestCase):
         self.assertEqual(owner.post(f"/api/requests/{d['id']}/decline").json()["status"], "declined")
         self.assertEqual(sam.delete(f"/api/requests/{d['id']}").status_code, 200)
 
+    def test_trying_requests_again(self):
+        (sam, _), (owner, _) = self.sign_in("2"), self.sign_in("1")
+        told = []
+        self.importer.also[0].__self__.notify = told.append
+        ids = [sam.post("/api/requests", json={"kind": "song", "title": t, "artist": "Nobody"}).json()["id"] for t in ("Stuck", "Failed", "New")]
+        self.assertEqual(told, [{"type": "requests"}] * 3)
+        status = lambda: [self.db.get_ask(i)["status"] for i in ids]
+        self.assertEqual(owner.post(f"/api/requests/{ids[2]}/retry").status_code, 409)  # not approved yet
+        self.db.set_ask(ids[0], status="sent")
+        self.db.set_ask(ids[1], status="failed")
+        for path in (f"{ids[0]}/retry", "retry-all"):
+            self.assertEqual(TestClient(self.app).post(f"/api/requests/{path}").status_code, 401)
+            self.assertEqual(sam.post(f"/api/requests/{path}").status_code, 403)
+        self.assertEqual(owner.post("/api/requests/999/retry").status_code, 404)
+        self.assertEqual(owner.post(f"/api/requests/{ids[0]}/retry").json()["status"], "sent")
+        self.assertEqual((self.down.fresh_calls, len(self.down.asked)), (1, 1))
+        self.down.refused, self.down.asked = True, []
+        r = owner.post("/api/requests/retry-all")
+        self.assertEqual((r.status_code, r.json()["detail"], len(self.down.asked)), (502, "ARL expired", 1))
+        self.down.refused = False
+        self.assertEqual(owner.post("/api/requests/retry-all").json(), {"sent": 2, "failed": 0})
+        self.assertEqual(status(), ["sent", "sent", "pending"])
+        self.importer.downloader = None
+        self.assertEqual(owner.post("/api/requests/retry-all").status_code, 409)
+
     def test_lastfm(self):
         sam, _ = self.sign_in("2")
         sent, answers = [], []

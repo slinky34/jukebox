@@ -288,6 +288,13 @@ button.chip.add:hover { border-color: var(--accent); }
   .cat-acts { margin-left: auto; }
 }
 
+/* requests from The Record Room */
+.req-link { justify-content: space-between; padding: 10px 8px; margin-bottom: 12px; }
+.count { background: var(--accent); color: #111; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+.show-requests #playlist, .show-requests #empty { display: none !important; }
+.wait.pending .wstate, .wait.sent .wstate { color: var(--accent); }
+.wait.arrived .wstate { color: var(--ok); }
+
 .head-acts { display: flex; align-items: center; gap: 6px; }
 .btn.sm { height: 32px; padding: 0 12px; font-size: 13.5px; }
 .import-panel { margin: 0 4px 12px; }

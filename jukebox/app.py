@@ -115,7 +115,7 @@ class ImportIn(BaseModel):
 def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
     if importer is None:
         importer = Importer(db, backend, cfg, notify=hub.notify, kick=sync.kick)
-    asks, lastfm = Asks(db, backend, importer), Lastfm(db, cfg)
+    asks, lastfm = Asks(db, backend, importer, notify=hub.notify), Lastfm(db, cfg)
     follower = Follower(db, importer, cfg, notify=hub.notify, kick=sync.kick)
     importer.also.append(asks.check)
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-25
+
+- **Requests on the web page.** What people ask for in The Record Room now shows under
+  **Requests**. The owner sees everyone's, with a count of those waiting, and can approve,
+  decline or remove them. Everyone else sees their own.
+- **Try again** for requests that failed, and for ones deemix or Lidarr accepted but never
+  finished, plus **Try all again**.
+
 ## 0.4.1 - 2026-12-25
 
 - **Try again** on every song that failed to download, or that still says Downloading, plus
