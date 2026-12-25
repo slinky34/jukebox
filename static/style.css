@@ -300,6 +300,14 @@ button.chip.add:hover { border-color: var(--accent); }
 .import-panel { margin: 0 4px 12px; }
 .panel-title { font-weight: 700; font-size: 14.5px; }
 .import-panel .hint { margin: 4px 0 10px; }
+.sp-box { margin-top: 10px; font-size: 13.5px; }
+.sp-box summary { cursor: pointer; }
+.sp-box ol { padding-left: 18px; }
+.sp-box li { margin-bottom: 10px; }
+.sp-box code { overflow-wrap: anywhere; user-select: all; }
+.sp-box .new-form { margin-top: 6px; }
+.sp-box .new-form input { min-width: 0; }
+.sp-error { color: var(--bad); }
 .empty-acts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
 .finder { list-style: none; margin: 2px 0 10px 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }

@@ -49,6 +49,28 @@
             <button class="btn primary" id="ext-go">Look up</button>
           </form>
           <p id="ext-status" class="hint"></p>
+          <details id="sp-box" class="sp-box" hidden>
+            <summary id="sp-summary"></summary>
+            <p id="sp-error" class="hint sp-error" hidden></p>
+            <p id="sp-nokeys" class="hint" hidden>Jukebox didn't get any Spotify app details. Set
+              <code>SPOTIFY_CLIENT_ID</code> and <code>SPOTIFY_CLIENT_SECRET</code> in your stack and update it.</p>
+            <div id="sp-steps" hidden>
+              <p class="hint">Without this, Spotify only shows the first 100 songs. You do it once, then
+                again every six months when Spotify ends it.</p>
+              <ol class="hint">
+                <li>In your app on the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify
+                  dashboard</a>, add this under Redirect URIs and save:<br><code id="sp-redirect"></code></li>
+                <li><a id="sp-connect" class="btn sm" href="/auth/spotify" target="_blank" rel="noopener">Connect Spotify</a></li>
+                <li id="sp-paste">After you agree, the browser shows a page that won't load. That's expected.
+                  Copy that page's address and paste it here:
+                  <form id="sp-form" class="new-form">
+                    <input id="sp-url" placeholder="http://127.0.0.1…" autocomplete="off" inputmode="url" aria-label="Address of the page that didn't load">
+                    <button class="btn">Finish</button>
+                  </form></li>
+              </ol>
+            </div>
+            <button type="button" id="sp-off" class="link-btn" hidden>Disconnect</button>
+          </details>
           <div id="ext-result" hidden>
             <input id="ext-name" maxlength="120" autocomplete="off" aria-label="Playlist name">
             <p id="ext-summary" class="hint"></p>
