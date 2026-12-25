@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 - 2026-12-25
+
+- **Whole Spotify playlists again.** Spotify no longer lists a playlist's songs to an app on its
+  own, so imports stopped at 100 songs even with the app details set. The owner can now connect
+  Spotify once, under **Import**, and playlists of any length are read in full.
+- When only the first 100 songs could be read, the import says why.
+- Spotify's own playlists import their first 100 songs again when app details are set.
+
 ## 0.5.0 - 2026-12-25
 
 - **Requests on the web page.** What people ask for in The Record Room now shows under

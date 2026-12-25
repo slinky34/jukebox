@@ -235,7 +235,7 @@ class AppsTest(unittest.TestCase):
     def test_spotify_reads_both_shapes(self):
         pages = [{"name": "Mix"}, {"items": [{"item": {"type": "track", "name": "New", "artists": [{"name": "X"}]}},
                                              {"track": {"type": "track", "name": "Old", "artists": [{"name": "Y"}]}}], "next": None}]
-        with mock.patch.object(external, "_get", side_effect=lambda url, **kw: Answer(pages.pop(0))) as got:
+        with mock.patch.object(external, "_spotify_get", side_effect=lambda url, token: pages.pop(0)) as got:
             tracks = external._spotify_api("abc", "t")["tracks"]
         self.assertEqual([t["title"] for t in tracks], ["New", "Old"])
         self.assertIn("/playlists/abc/items?", got.call_args.args[0])

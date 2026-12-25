@@ -19,5 +19,5 @@ Jukebox is maintained by one person as a hobby project. There is no bug bounty a
 ## Running it safely
 
 - Keep it on your home network or behind HTTPS (a reverse proxy, Tailscale or similar). Its sign-in is your Plex account, so treat its address like any other Plex login page.
-- Your Plex token, Spotify keys, Deezer `arl` cookie and Lidarr API key stay on the server, but anyone who can read the config or the data volume can read them, so keep those private.
+- Your Plex token, Spotify keys and sign-in, Deezer `arl` cookie and Lidarr API key stay on the server, but anyone who can read the config or the data volume can read them, so keep those private.
 - Leave `DOWNLOADS=owner` (the default) unless you trust everyone in your playlists.

@@ -95,6 +95,13 @@ CREATE TABLE IF NOT EXISTS lastfm(
   name      TEXT NOT NULL,
   error     TEXT
 );
+-- The owner's Spotify sign-in: one row at most.
+CREATE TABLE IF NOT EXISTS spotify(
+  id      INTEGER PRIMARY KEY CHECK (id = 1),
+  refresh TEXT NOT NULL,
+  name    TEXT NOT NULL,
+  error   TEXT
+);
 -- Plays Last.fm doesn't have yet.
 CREATE TABLE IF NOT EXISTS plays(
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -353,6 +360,20 @@ class DB:
 
     def delete_ask(self, aid: int):
         self._run("DELETE FROM asks WHERE id=?", (aid,))
+
+    # ---- Spotify ---------------------------------------------------------------
+
+    def spotify(self):
+        return self._one("SELECT * FROM spotify WHERE id=1", ())
+
+    def set_spotify(self, refresh: str, name: str):
+        self._run("INSERT OR REPLACE INTO spotify(id, refresh, name, error) VALUES (1,?,?,NULL)", (refresh, name))
+
+    def set_spotify_error(self, error: str):
+        self._run("UPDATE spotify SET error=? WHERE id=1", (error,))
+
+    def delete_spotify(self):
+        self._run("DELETE FROM spotify WHERE id=1", ())
 
     # ---- Last.fm ---------------------------------------------------------------
 

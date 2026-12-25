@@ -220,10 +220,18 @@ differences like "feat. …" or "Remastered") and shows how many it found. Give 
 - **Missed a match?** Press **Find in Plex** on a waiting song. It lists the closest tracks
   in your Plex with a match percentage (it also looks through the artist's songs), and you
   can search yourself. **Use this** puts the one you pick in the song's place.
-- **Spotify** shows only the first 100 songs of a playlist to apps without a key. For the
-  full list, create a free app at <https://developer.spotify.com/dashboard> and set
-  `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. Spotify's own editorial playlists
-  ("Today's Top Hits") can't be read by apps at all, so those stop at 100.
+- **Spotify** shows only the first 100 songs of a playlist unless someone signs in. To get
+  whole playlists:
+  1. Create an app at <https://developer.spotify.com/dashboard> and set `SPOTIFY_CLIENT_ID` and
+     `SPOTIFY_CLIENT_SECRET`. Spotify asks for a Premium account.
+  2. As the owner, open **Import**, then **Spotify: connect it for playlists over 100 songs**.
+     Add the Redirect URI shown there to your Spotify app, and press **Connect Spotify**.
+  3. Without an https `PUBLIC_URL`, Spotify can't send you back to Jukebox, so you land on a page
+     that doesn't load. Paste that page's address into Jukebox.
+
+  Spotify ends the connection every six months, and Jukebox then asks you to connect again.
+  Spotify's own editorial playlists ("Today's Top Hits") can't be read by apps at all, so those
+  stop at 100, and so do playlists that are set to private.
 - **Apple Music** pages show the first 100 songs. **Deezer** gives the whole playlist.
 - Only public playlists can be read.
 
@@ -330,7 +338,8 @@ a proxy, set `PUBLIC_URL` in `.env` to the outside address.
 - `.env`: your settings (Docker). `config.toml` without Docker. Keep it private: it holds
   your Plex token, and any Spotify, deemix or Lidarr keys.
 - In the `jukebox-data` volume (or the `data` folder without Docker):
-  - `jukebox.db`: the shared playlists. Back this file up.
+  - `jukebox.db`: the shared playlists, and the Spotify sign-in if you connected it. Back this
+    file up, and keep it private.
   - `session.key`, `client.id`: created automatically.
 
 ## Developing

@@ -26,6 +26,7 @@ from .asks import Asks
 from .follow import Follower
 from .importer import Importer
 from .lastfm import Lastfm
+from .spotify import Spotify, SpotifyError
 
 log = logging.getLogger("jukebox.app")
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -116,6 +117,7 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
     if importer is None:
         importer = Importer(db, backend, cfg, notify=hub.notify, kick=sync.kick)
     asks, lastfm = Asks(db, backend, importer, notify=hub.notify), Lastfm(db, cfg)
+    spotify = cfg["spotify_account"] = Spotify(db, cfg)
     follower = Follower(db, importer, cfg, notify=hub.notify, kick=sync.kick)
     importer.also.append(asks.check)
 
@@ -358,6 +360,42 @@ def create_app(cfg, backend, db, sync, hub: Hub, importer=None):
         if names:
             hub.notify({"type": "list"})
         return {"names": names}
+
+    # ---- the owner's Spotify sign-in ----------------------------------------------
+
+    @app.get("/api/spotify")
+    def spotify_status(u=Depends(owner)):
+        return spotify.status()
+
+    @app.get("/auth/spotify")
+    def spotify_connect(u=Depends(owner)):
+        try:
+            return RedirectResponse(spotify.begin())
+        except SpotifyError as e:
+            raise HTTPException(409, str(e))
+
+    @app.get("/auth/spotify/callback")
+    def spotify_callback(code: str = "", state: str = "", error: str = ""):
+        # `state` was only ever given to the owner's browser, which may be signed in here
+        # under another address.
+        try:
+            spotify.finish(code, state, error)
+        except SpotifyError as e:
+            log.info("Connecting Spotify failed: %s", e)
+        return RedirectResponse("/?spotify=1")
+
+    @app.post("/api/spotify/finish")
+    def spotify_finish(body: UrlIn, u=Depends(owner)):
+        try:
+            spotify.finish_from(body.url[:3000])
+        except SpotifyError as e:
+            raise HTTPException(400, str(e))
+        return spotify.status()
+
+    @app.delete("/api/spotify")
+    def spotify_disconnect(u=Depends(owner)):
+        spotify.disconnect()
+        return spotify.status()
 
     # ---- importing from other services, and songs not in Plex yet ----------------
 

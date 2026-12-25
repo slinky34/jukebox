@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import re
 import time
 from urllib.parse import quote
 
 import requests
 
+from .spotify import SpotifyError
+
+log = logging.getLogger("jukebox.external")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
 TIMEOUT = 20
@@ -89,25 +93,66 @@ def _spotify_token(cfg):
 
 
 def _spotify(pid, cfg):
-    token = _spotify_token(cfg)
+    account, token, why = cfg.get("spotify_account"), None, None
+    try:
+        token = account.token() if account else None
+    except SpotifyError as e:
+        why = str(e)
+    connected = bool(token)
+    if not token and not why:
+        token = _spotify_token(cfg)
+        if not token:
+            why = "To get all of them, the owner sets SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET and connects Spotify."
     if token:
         try:
             return _spotify_api(pid, token)
-        except ImportError_:
-            raise
-        except requests.HTTPError:
-            pass  # e.g. Spotify's own editorial playlists, which apps can't read: try the page
-    return _spotify_embed(pid, have_keys=bool(token))
+        except _Refused as e:
+            why = str(e)
+            if e.status in (401, 403) and not connected:
+                why = "To get all of them, the owner has to connect Spotify once, under Import."
+        except (requests.RequestException, ValueError) as e:
+            why = f"Reading the rest from Spotify failed ({type(e).__name__}). Try again later."
+        log.info("Spotify's API didn't give playlist %s: %s", pid, why)
+    return _spotify_embed(pid, why)  # its public page, which stops at 100 songs
+
+
+class _Refused(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def _spotify_get(url, token):
+    for attempt in range(4):
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT)
+        if r.status_code != 429:
+            break
+        try:
+            wait, quota = int(r.headers.get("Retry-After") or 1), "QUOTA_EXCEEDED" in r.text
+        except ValueError:
+            wait, quota = 1, False
+        if quota or wait > 30 or attempt == 3:
+            raise _Refused(429, "Spotify is getting too many requests right now. Try again later.")
+        time.sleep(wait)
+    if r.status_code == 404:
+        raise _Refused(404, "Spotify doesn't let apps read this one (that goes for all of Spotify's own playlists).")
+    if r.status_code in (401, 403):
+        raise _Refused(r.status_code, "Spotify wouldn't let the connected account read the rest.")
+    r.raise_for_status()
+    return r.json()
 
 
 def _spotify_api(pid, token):
-    h = {"Authorization": f"Bearer {token}"}
-    meta = _get(f"https://api.spotify.com/v1/playlists/{pid}?fields=name", headers=h).json()
+    """The whole playlist, a page of 50 songs at a time."""
+    meta = _spotify_get(f"https://api.spotify.com/v1/playlists/{pid}?fields=name,public", token)
+    if meta.get("public") is False:
+        # The connected account may be able to open it, but not everyone here is that person.
+        raise _Refused(0, "The playlist is private on Spotify. Make it public there to get all of them.")
     tracks = []
     url = (f"https://api.spotify.com/v1/playlists/{pid}/items?limit=50&additional_types=track"
            f"&fields=next,items(item(name,duration_ms,type,artists(name),album(name)),track(name,duration_ms,type,artists(name),album(name)))")
-    while url and len(tracks) < 5000:
-        d = _get(url, headers=h).json()
+    while url and url.startswith("https://api.spotify.com/") and len(tracks) < 5000:
+        d = _spotify_get(url, token)
         for it in d.get("items", []):
             t = it.get("item") or it.get("track") or {}  # Spotify renamed it in 2026
             if t.get("type") != "track" or not t.get("name"):
@@ -119,21 +164,17 @@ def _spotify_api(pid, token):
     return {"name": meta.get("name") or "Spotify playlist", "source": "Spotify", "tracks": tracks, "note": None}
 
 
-def _spotify_embed(pid, have_keys=False):
+def _spotify_embed(pid, why=None):
     html = _get(f"https://open.spotify.com/embed/playlist/{pid}").text
     m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html, re.S)
     try:
         ent = json.loads(m.group(1))["props"]["pageProps"]["state"]["data"]["entity"]
     except Exception:
         raise ImportError_("Couldn't read that Spotify playlist. Is it public?")
-    tracks = [{"title": t.get("title", ""), "artist": (t.get("subtitle") or "").replace(" ", " "),
+    tracks = [{"title": t.get("title", ""), "artist": (t.get("subtitle") or "").replace("\u00a0", " "),
                "album": "", "duration": t.get("duration") or 0, "link": None}
               for t in ent.get("trackList", []) if t.get("title")]
-    note = None
-    if len(tracks) >= 100:
-        note = ("Spotify only shows the first 100 songs without an app key. "
-                + ("Its API refused this playlist (Spotify's own playlists can't be read by apps)."
-                   if have_keys else "Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to get all of them."))
+    note = f"Only the first 100 songs could be read. {why or ''}".strip() if len(tracks) >= 100 else None
     return {"name": ent.get("name") or "Spotify playlist", "source": "Spotify", "tracks": tracks, "note": note}
 
 

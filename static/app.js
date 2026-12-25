@@ -347,8 +347,37 @@ $("req-retry-all").onclick = async () => {
 $("import-pl").onclick = () => {
   $("ext-box").hidden = !$("ext-box").hidden;
   $("new-box").hidden = true;
-  if (!$("ext-box").hidden) $("ext-url").focus();
+  if (!$("ext-box").hidden) { $("ext-url").focus(); loadSpotify(); }
 };
+/* The owner's Spotify sign-in, which playlists over 100 songs need. */
+async function loadSpotify() {
+  if (state.me && state.me.is_owner) showSpotify(await api("/api/spotify"));
+}
+function showSpotify(s) {
+  const on = s.ready && s.name && !s.error;
+  $("sp-box").hidden = false;
+  $("sp-summary").textContent = on ? `Spotify: connected as ${s.name}` : "Spotify: connect it for playlists over 100 songs";
+  $("sp-error").textContent = s.error || "";
+  $("sp-error").hidden = !s.error;
+  $("sp-nokeys").hidden = s.ready;
+  $("sp-steps").hidden = !s.ready || on;
+  $("sp-redirect").textContent = s.redirect;
+  $("sp-paste").hidden = s.comes_back;
+  $("sp-off").hidden = !s.name;
+}
+$("sp-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const url = $("sp-url").value.trim();
+  if (!url) return;
+  try {
+    showSpotify(await api("/api/spotify/finish", { method: "POST", body: { url } }));
+    $("sp-url").value = "";
+    toast("Spotify is connected. Look the playlist up again to get all of it.");
+  } catch (_) { loadSpotify(); }
+};
+$("sp-off").onclick = async () => showSpotify(await api("/api/spotify", { method: "DELETE" }));
+window.addEventListener("focus", () => { if (!$("ext-box").hidden) loadSpotify(); });  // back from Spotify's page
+
 $("empty-import").onclick = () => { $("ext-box").hidden = true; $("import-pl").click(); };
 let extJob = null;
 $("ext-form").onsubmit = async (e) => {
@@ -842,4 +871,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && st
   await loadPlaylists();
   loadRequests();
   connect();
+  if (new URLSearchParams(location.search).has("spotify")) {  // back from Spotify's page
+    history.replaceState(null, "", "/" + location.hash);
+    if ($("ext-box").hidden) $("import-pl").click();
+    $("sp-box").open = true;
+  }
 })();
