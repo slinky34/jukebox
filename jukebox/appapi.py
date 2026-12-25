@@ -176,12 +176,24 @@ def add_app_routes(app, cfg, backend, db, user, member_map, get_or_404, changed,
     def decline(aid: int, m=Depends(owner)):
         return answered(asks.decline, aid, m)
 
+    @app.post("/api/requests/{aid}/retry")
+    def retry(aid: int, m=Depends(owner)):
+        return answered(asks.retry, aid, m)
+
+    @app.post("/api/requests/retry-all")
+    def retry_requests(m=Depends(owner)):
+        try:
+            return asks.retry_all(m)
+        except AskError as e:
+            raise HTTPException(e.status, str(e))
+
     @app.delete("/api/requests/{aid}")
     def forget(aid: int, u=Depends(user)):
         a = db.get_ask(aid)
         if not a or (a["member_id"] != u["id"] and not member(u).is_owner):
             raise HTTPException(404, "No such request")
         db.delete_ask(aid)
+        asks.changed()
         return {"ok": True}
 
     # ---- Last.fm -------------------------------------------------------------------------

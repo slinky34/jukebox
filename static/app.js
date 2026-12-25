@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { me: null, members: [], playlists: [], currentId: null, pl: null, keys: new Set() };
+const state = { me: null, members: [], playlists: [], currentId: null, pl: null, keys: new Set(), requests: [], onRequests: false };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const thumb = (key) => `/api/thumb/${encodeURIComponent(key)}`;
@@ -95,7 +95,7 @@ async function loadPlaylists() {
 
 function renderSidebar() {
   $("pl-list").innerHTML = state.playlists.map((p) => `
-    <a class="pl-item ${p.id === state.currentId ? "active" : ""}" href="#p=${p.id}" data-id="${p.id}">
+    <a class="pl-item ${p.id === state.currentId && !state.onRequests ? "active" : ""}" href="#p=${p.id}" data-id="${p.id}">
       ${p.first_key ? `<img class="art" src="${thumb(p.first_key)}" alt="" loading="lazy">` : `<div class="art" style="background:var(--panel-2)"></div>`}
       <div><div class="t">${esc(p.name)}</div><div class="s">${plural(p.count, "song")}${p.waiting ? ` (+${p.waiting} waiting)` : ""} · ${p.people === 1 ? "just you" : plural(p.people, "person").replace("persons", "people")}</div></div>
     </a>`).join("");
@@ -108,7 +108,7 @@ async function loadPlaylist(flashKeys) {
   catch (e) { state.currentId = null; return loadPlaylists(); }
   state.pl = pl;
   state.keys = new Set(pl.items.map((t) => t.key));
-  history.replaceState(null, "", `#p=${pl.id}`);
+  if (!state.onRequests) history.replaceState(null, "", `#p=${pl.id}`);
   renderPlaylist(flashKeys);
   renderSidebar();
 }
@@ -273,6 +273,75 @@ $("check-waiting").onclick = async () => {
   loadPlaylist();
 };
 
+/* ---------------- requests (asked for in The Record Room) ---------------- */
+
+const ASK_STATE = { approved: "Approved", sent: "Downloading", failed: "Download failed", declined: "Declined", arrived: "In Plex" };
+
+function showRequests(on) {
+  state.onRequests = on;
+  $("app").classList.toggle("show-requests", on);
+  $("requests").hidden = !on;
+  $("open-requests").classList.toggle("active", on);
+  renderSidebar();
+}
+$("open-requests").onclick = (e) => {
+  e.preventDefault();
+  history.replaceState(null, "", "#requests");
+  showRequests(true);
+  loadRequests();
+};
+
+async function loadRequests() {
+  try { state.requests = await api("/api/requests"); } catch (_) { return; }
+  const owner = state.me.is_owner, list = state.requests;
+  const pending = owner ? list.filter((a) => a.status === "pending").length : 0;
+  $("req-count").hidden = !pending;
+  $("req-count").textContent = pending;
+  $("req-count").title = `${plural(pending, "request")} to approve`;
+  $("req-hint").textContent = owner
+    ? "Music people asked for in The Record Room that isn't in Plex yet."
+    : "Music you asked for in The Record Room. The server's owner approves it.";
+  const retry = (a) => owner && state.me.downloader && (a.status === "sent" || a.status === "failed");
+  $("req-retry-all").hidden = !list.some(retry);
+  $("req-none").hidden = list.length > 0;
+  $("req-list").innerHTML = list.map((a) => {
+    const says = a.status === "pending" ? (owner ? "Waiting for you" : "Waiting for the owner") : ASK_STATE[a.status] || a.status;
+    const by = [a.artist, a.kind === "album" ? "Album" : a.album, owner ? `for ${a.member}` : ""].filter(Boolean).join(" · ");
+    return `
+    <li class="wait ${esc(a.status)}">
+      <div style="min-width:0"><div class="t">${esc(a.title)}</div><div class="a">${esc(by)}</div></div>
+      <span class="wstate" title="${esc(a.note || "")}">${esc(says)}${a.note && a.status === "failed" ? ": " + esc(a.note) : ""}</span>
+      <span class="cat-acts">
+        ${owner && (a.status === "pending" || (a.status === "failed" && !state.me.downloader)) ? `<button class="btn" data-ask="${a.id}" data-act="approve">Approve</button>` : ""}
+        ${retry(a) ? `<button class="btn" data-ask="${a.id}" data-act="retry" title="Ask ${esc(state.me.downloader)} for it again">Try again</button>` : ""}
+        ${owner && (a.status === "pending" || a.status === "failed") ? `<button class="btn ghost" data-ask="${a.id}" data-act="decline">Decline</button>` : ""}
+        <button class="btn ghost icon x" data-ask="${a.id}" data-act="remove" title="Remove this request" aria-label="Remove the request for ${esc(a.title)}">×</button>
+      </span>
+    </li>`;
+  }).join("");
+}
+
+$("req-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-ask]");
+  if (!b) return;
+  b.disabled = true;
+  const path = `/api/requests/${b.dataset.ask}`, act = b.dataset.act;
+  try {
+    const a = await api(act === "remove" ? path : `${path}/${act}`, { method: act === "remove" ? "DELETE" : "POST" });
+    if (a.note) toast(esc(a.note));
+  } catch (_) {}
+  loadRequests();
+});
+$("req-retry-all").onclick = async () => {
+  $("req-retry-all").disabled = true;
+  try {
+    const r = await api("/api/requests/retry-all", { method: "POST" });
+    toast(`Asked ${esc(state.me.downloader)} again for ${plural(r.sent, "request")}${r.failed ? `; ${r.failed} failed` : ""}.`);
+  } catch (_) {}
+  $("req-retry-all").disabled = false;
+  loadRequests();
+};
+
 /* ---------------- importing from Spotify / Apple Music / Deezer ---------------- */
 
 $("import-pl").onclick = () => {
@@ -341,6 +410,7 @@ $("pl-list").addEventListener("click", (e) => {
   const a = e.target.closest(".pl-item");
   if (!a) return;
   e.preventDefault();
+  showRequests(false);
   state.currentId = Number(a.dataset.id);
   closeResults();
   loadPlaylist();
@@ -357,6 +427,7 @@ $("new-pl").onclick = () => {
 async function openNew(id) {
   $("new-name").value = "";
   $("new-box").hidden = true;
+  showRequests(false);
   state.currentId = id;
   await loadPlaylists();
   await loadPlaylist();
@@ -732,6 +803,7 @@ function connect() {
 }
 
 function onLive(msg) {
+  if (msg.type === "requests") return loadRequests();
   if (msg.type === "playlist" && msg.who && msg.who !== state.me.title) {
     const p = state.playlists.find((x) => x.id === msg.id);
     toast(`<b>${esc(msg.who)}</b> ${esc(msg.action)}${p && msg.id !== state.currentId ? ` in ${esc(p.name)}` : ""}`);
@@ -752,7 +824,7 @@ function onLive(msg) {
 }
 
 // When the tab comes back, catch up on anything missed.
-document.addEventListener("visibilitychange", () => { if (!document.hidden && state.me) loadPlaylists().then(() => loadPlaylist()); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.me) { loadPlaylists().then(() => loadPlaylist()); loadRequests(); } });
 
 /* ---------------- start ---------------- */
 
@@ -766,6 +838,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && st
   $("login").hidden = true;
   $("app").hidden = false;
   state.members = await api("/api/members");
+  showRequests(location.hash === "#requests");
   await loadPlaylists();
+  loadRequests();
   connect();
 })();
