@@ -59,7 +59,9 @@ class Asks:
             raise AskError(409, "That's already in Plex")
         mine = [a for a in self.db.asks(member.id) if a["status"] in OPEN]
         for a in mine:
-            if (a["kind"], a["title"], a["artist"]) == (kind, song["title"], song["artist"]):
+            # The clean and the explicit one have the same name, but not the same link.
+            other = a["link"] and song.get("link") and a["link"] != song["link"]
+            if (a["kind"], a["title"], a["artist"]) == (kind, song["title"], song["artist"]) and not other:
                 return a
         if len(mine) >= MOST_WAITING:
             raise AskError(429, "You already have a lot of requests waiting")

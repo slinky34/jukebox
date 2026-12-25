@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 - 2026-12-25
+
+- **Explicit or Clean.** Searching for something to request (from The Record Room) now says which is
+  which when an album or song comes in both, with the number of songs on an album.
+- Exact repeats are listed once.
+- Asking for the clean one after the explicit one, or the other way round, is a request of its own.
+
 ## 0.6.0 - 2026-12-25
 
 - **Whole Spotify playlists again.** Spotify no longer lists a playlist's songs to an app on its

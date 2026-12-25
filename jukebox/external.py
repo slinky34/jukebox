@@ -17,6 +17,7 @@ from urllib.parse import quote
 
 import requests
 
+from .matching import fold
 from .spotify import SpotifyError
 
 log = logging.getLogger("jukebox.external")
@@ -231,13 +232,36 @@ def _deezer_playlist(pid):
 def deezer_search(q: str, limit: int = 15) -> list:
     """Songs from Deezer's catalogue (for finding things that aren't in Plex yet)."""
     d = _get("https://api.deezer.com/search", params={"q": q[:200], "limit": limit}).json()
-    return [_deezer_track(t) for t in d.get("data", []) if t.get("type", "track") == "track"]
+    return _versions([dict(_deezer_track(t), explicit=bool(t.get("explicit_lyrics")))
+                      for t in d.get("data", []) if t.get("type", "track") == "track"])
 
 
 def deezer_albums(q: str, limit: int = 10) -> list:
     d = _get("https://api.deezer.com/search/album", params={"q": q[:200], "limit": limit}).json()
-    return [{"title": a.get("title", ""), "artist": (a.get("artist") or {}).get("name", ""), "album": a.get("title", ""),
-             "duration": 0, "link": a.get("link"), "cover": a.get("cover_medium")} for a in d.get("data", [])]
+    return _versions([{"title": a.get("title", ""), "artist": (a.get("artist") or {}).get("name", ""),
+                       "album": a.get("title", ""), "duration": 0, "link": a.get("link"), "cover": a.get("cover_medium"),
+                       "tracks": a.get("nb_tracks") or 0, "explicit": bool(a.get("explicit_lyrics"))}
+                      for a in d.get("data", [])])
+
+
+def _versions(found: list) -> list:
+    """Adds `version`, so two that look alike can be told apart, and leaves out exact repeats.
+
+    Deezer marks the explicit ones. One that isn't marked is only called "Clean" when an explicit
+    one of the same name is beside it: most music has just the one version, and needs no label.
+    """
+    def name(x):
+        return fold(x["title"]), fold(x["artist"])
+
+    marked = {name(x) for x in found if x["explicit"]}
+    seen, out = set(), []
+    for x in found:
+        same = (*name(x), fold(x["album"]), x["duration"] // 1000, x.get("tracks"), x["explicit"])
+        if same in seen:
+            continue
+        seen.add(same)
+        out.append(dict(x, version="Explicit" if x["explicit"] else "Clean" if name(x) in marked else ""))
+    return out
 
 
 def deezer_lookup(title: str, artist: str):
